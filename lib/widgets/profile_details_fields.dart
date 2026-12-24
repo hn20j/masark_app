@@ -158,6 +158,7 @@ class ProfileDetailsFieldsState extends State<ProfileDetailsFields> {
         DropdownButtonFormField<String>(
           initialValue: _governorate,
           isExpanded: true,
+          dropdownColor: Colors.white,
           style: const TextStyle(color: AppColors.textDark),
           decoration: InputDecoration(
             labelText: AppText.of(context, 'المحافظة', 'Governorate'),

@@ -238,6 +238,7 @@ class _CompanySignupScreenState extends State<CompanySignupScreen> {
                     child: DropdownButtonFormField<String>(
                       initialValue: _callingCode,
                       isExpanded: true,
+                      dropdownColor: Colors.white,
                       style: const TextStyle(color: AppColors.textDark),
                       decoration: InputDecoration(
                         labelText:
@@ -312,6 +313,7 @@ class _CompanySignupScreenState extends State<CompanySignupScreen> {
               DropdownButtonFormField<String>(
                 initialValue: _governorate,
                 isExpanded: true,
+                dropdownColor: Colors.white,
                 style: const TextStyle(color: AppColors.textDark),
                 decoration: InputDecoration(
                   labelText: AppText.of(context, 'المحافظة', 'Governorate'),

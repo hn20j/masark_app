@@ -9,6 +9,7 @@ import 'cv_builder_screen.dart';
 import 'onboarding_screen.dart';
 import 'notifications_screen.dart';
 import 'account_edit_screen.dart';
+import 'job_alerts_screen.dart';
 import '../widgets/theme_mode_selector.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -209,6 +210,18 @@ class ProfileScreen extends StatelessWidget {
               ),
               _ProfileTile(
                 icon: Icons.notifications_active_outlined,
+                title: AppText.of(context, 'تنبيهات الوظائف', 'Job Alerts'),
+                subtitle: AppText.of(
+                  context,
+                  'إدارة التنبيهات للحصول على وظائف مخصصة',
+                  'Manage alerts for personalized job matches',
+                ),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const JobAlertsScreen()),
+                ),
+              ),
+              _ProfileTile(
+                icon: Icons.notifications_active_outlined,
                 title: AppText.of(
                     context, 'تفعيل الإشعارات', 'Enable push notifications'),
                 subtitle: AppText.of(
@@ -240,6 +253,90 @@ class ProfileScreen extends StatelessWidget {
                   title: AppText.of(
                       context, 'الخصوصية والأمان', 'Privacy and security'),
                   onTap: () {}),
+              _ProfileTile(
+                icon: Icons.download_outlined,
+                title: AppText.of(context, 'تصدير البيانات', 'Data export'),
+                subtitle: AppText.of(
+                    context,
+                    'صدرة جميع بياناتك المحفوظة من التطبيق',
+                    'Export all your saved data from the app'),
+                onTap: () async {
+                  try {
+                    final result =
+                        await context.read<AppState>().exportUserData();
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          result.wasDismissed
+                              ? AppText.of(
+                                  context,
+                                  'تم إنشاء الملف، لكن أُلغيت المشاركة.',
+                                  'The export was created, but sharing was cancelled.',
+                                )
+                              : AppText.of(
+                                  context,
+                                  'تم تجهيز ملف التصدير: ${result.fileName}',
+                                  'Export file is ready: ${result.fileName}',
+                                ),
+                        ),
+                      ),
+                    );
+                  } catch (error) {
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(AppState.errorMessage(error)),
+                      ),
+                    );
+                  }
+                },
+              ),
+              _ProfileTile(
+                icon: Icons.delete_outlined,
+                title: AppText.of(context, 'حذف الحساب', 'Delete account'),
+                subtitle: AppText.of(
+                    context,
+                    'سيتم حذف حسابك وجميع بياناتك من التطبيق',
+                    'Your account and all data will be deleted from the app'),
+                onTap: () async {
+                  final bool? confirm = await showDialog<bool>(
+                    context: context,
+                    builder: (_) => AlertDialog(
+                      title: Text(AppText.of(
+                        context,
+                        'حذف الحساب',
+                        'Delete account',
+                      )),
+                      content: Text(AppText.of(
+                        context,
+                        'هل أنت متأكد من حذف حسابك؟',
+                        'Are you sure you want to delete your account?',
+                      )),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.of(context).pop(false),
+                          child: Text(AppText.of(context, 'إلغاء', 'Cancel')),
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.of(context).pop(true),
+                          child: Text(AppText.of(context, 'حذف', 'Delete')),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (confirm == true && context.mounted) {
+                    final appState = context.read<AppState>();
+                    await appState.deleteAccount();
+                    if (!context.mounted) return;
+                    Navigator.of(context).pushAndRemoveUntil(
+                      MaterialPageRoute(
+                          builder: (_) => const OnboardingScreen()),
+                      (route) => false,
+                    );
+                  }
+                },
+              ),
               _ProfileTile(
                 icon: Icons.logout,
                 title: AppText.of(context, 'تسجيل الخروج', 'Sign out'),

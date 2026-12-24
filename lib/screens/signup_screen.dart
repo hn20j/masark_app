@@ -95,13 +95,12 @@ class _SignupScreenState extends State<SignupScreen> {
           padding: const EdgeInsets.fromLTRB(28, 40, 28, 24),
           child: Theme(
             data: Theme.of(context).copyWith(
-              textTheme: Theme.of(context).textTheme.copyWith(
-                    bodyLarge: Theme.of(context)
-                        .textTheme
-                        .bodyLarge
-                        ?.copyWith(color: AppColors.black),
-                  ),
-            ),
+                textTheme: Theme.of(context).textTheme.copyWith(
+                      bodyLarge: Theme.of(context)
+                          .textTheme
+                          .bodyLarge
+                          ?.copyWith(color: AppColors.black),
+                    )),
             child: Form(
               key: _formKey,
               child: Column(

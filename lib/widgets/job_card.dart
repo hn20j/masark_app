@@ -7,12 +7,21 @@ class JobCard extends StatelessWidget {
   final Job job;
   final VoidCallback? onTap;
   final VoidCallback? onApply;
+  final bool isSaved;
+  final VoidCallback? onToggleSave;
 
-  const JobCard({super.key, required this.job, this.onTap, this.onApply});
+  const JobCard({
+    super.key,
+    required this.job,
+    this.onTap,
+    this.onApply,
+    this.isSaved = false,
+    this.onToggleSave,
+  });
 
   Color get _matchColor {
-    if ((job.matchScore ?? 0) >= 85) return AppColors.success;
-    if ((job.matchScore ?? 0) >= 65) return AppColors.warning;
+    if (job.matchScore >= 85) return AppColors.success;
+    if (job.matchScore >= 65) return AppColors.warning;
     return AppColors.primaryViolet;
   }
 
@@ -33,7 +42,7 @@ class JobCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                if (job.matchScore != null)
+                if (job.matchScore > 0)
                   Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -56,6 +65,20 @@ class JobCard extends StatelessWidget {
                     ),
                   ),
                 const Spacer(),
+                if (onToggleSave != null)
+                  IconButton(
+                    onPressed: onToggleSave,
+                    icon: Icon(
+                      isSaved ? Icons.bookmark : Icons.bookmark_outline,
+                      color: isSaved ? AppColors.primaryViolet : AppColors.textMuted,
+                      size: 22,
+                    ),
+                    tooltip: isSaved
+                        ? AppText.of(context, 'إزالة من المحفوظات', 'Remove from saved')
+                        : AppText.of(context, 'حفظ الوظيفة', 'Save job'),
+                    constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                    padding: EdgeInsets.zero,
+                  ),
                 Container(
                   width: 38,
                   height: 38,

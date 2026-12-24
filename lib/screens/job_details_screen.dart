@@ -120,11 +120,24 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
     final state = context.watch<AppState>();
     final alreadyApplied =
         state.applications.any((application) => application.job.id == job.id);
+    final isSaved = state.savedJobs.any((s) => s.jobId == job.id);
     final isSubmitting = _submittingMode != null;
     return Scaffold(
       backgroundColor: context.appPalette.background,
       appBar: AppBar(
-          title: Text(AppText.of(context, 'تفاصيل الوظيفة', 'Job details'))),
+          title: Text(AppText.of(context, 'تفاصيل الوظيفة', 'Job details')),
+          actions: [
+            IconButton(
+              onPressed: () => state.toggleSaveJob(job.id),
+              icon: Icon(
+                isSaved ? Icons.bookmark : Icons.bookmark_outline,
+                color: isSaved ? AppColors.primaryViolet : AppColors.textMuted,
+              ),
+              tooltip: isSaved
+                  ? AppText.of(context, 'إزالة من المحفوظات', 'Remove from saved')
+                  : AppText.of(context, 'حفظ الوظيفة', 'Save job'),
+            ),
+          ]),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
@@ -143,7 +156,7 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
                   children: [
                     Row(
                       children: [
-                        if (job.matchScore != null)
+                        if (job.matchScore > 0)
                           Container(
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 10, vertical: 5),

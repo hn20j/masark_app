@@ -10,6 +10,11 @@ abstract interface class CvStorageRepository {
     required String fileName,
     required String contentType,
   });
+
+  Future<Uint8List> download({
+    required String uid,
+    required String storagePath,
+  });
 }
 
 class FirebaseCvStorageRepository implements CvStorageRepository {
@@ -40,6 +45,25 @@ class FirebaseCvStorageRepository implements CvStorageRepository {
         );
     return path;
   }
+
+  @override
+  Future<Uint8List> download({
+    required String uid,
+    required String storagePath,
+  }) async {
+    final prefix = 'users/$uid/cv/';
+    final fileName =
+        storagePath.startsWith(prefix) ? storagePath.substring(prefix.length) : '';
+    if (fileName.isEmpty || fileName.contains('/') || fileName == '..') {
+      throw StateError('The CV storage path does not belong to this account.');
+    }
+
+    final bytes = await _storage.ref(storagePath).getData(5 * 1024 * 1024);
+    if (bytes == null || bytes.isEmpty) {
+      throw StateError('The stored CV file is empty or could not be read.');
+    }
+    return bytes;
+  }
 }
 
 class UnavailableCvStorageRepository implements CvStorageRepository {
@@ -51,6 +75,15 @@ class UnavailableCvStorageRepository implements CvStorageRepository {
     required Uint8List bytes,
     required String fileName,
     required String contentType,
+  }) =>
+      Future.error(
+        StateError('Firebase Storage is not configured for this app.'),
+      );
+
+  @override
+  Future<Uint8List> download({
+    required String uid,
+    required String storagePath,
   }) =>
       Future.error(
         StateError('Firebase Storage is not configured for this app.'),

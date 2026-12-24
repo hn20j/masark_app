@@ -148,12 +148,16 @@ class _JobListingsScreenState extends State<JobListingsScreen> {
                               const SizedBox(height: 12),
                           itemBuilder: (context, i) {
                             final job = filteredJobs[i];
+                            final state = context.read<AppState>();
+                            final isSaved = state.savedJobs.any((s) => s.jobId == job.id);
                             return JobCard(
                               job: job,
                               onTap: () => Navigator.of(context).push(
                                 MaterialPageRoute(
                                     builder: (_) => JobDetailsScreen(job: job)),
                               ),
+                              isSaved: isSaved,
+                              onToggleSave: () => state.toggleSaveJob(job.id),
                             );
                           },
                         ),

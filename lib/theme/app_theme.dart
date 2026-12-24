@@ -122,7 +122,24 @@ class AppPalette extends ThemeExtension<AppPalette> {
 }
 
 extension AppPaletteContext on BuildContext {
-  AppPalette get appPalette => Theme.of(this).extension<AppPalette>()!;
+  AppPalette get appPalette {
+    final extension = Theme.of(this).extension<AppPalette>();
+    if (extension != null) return extension;
+    return AppPalette(
+      background: const Color(0xFF111116),
+      surfaceIndigo: const Color(0xFF19191F),
+      surfaceIndigoLight: const Color(0xFF25252E),
+      textPrimary: const Color(0xFFF7F5FA),
+      textSecondary: const Color(0xFFC5C1CF),
+      textMuted: const Color(0xFFAAA5B2),
+      outline: Colors.white.withValues(alpha: 0.1),
+      heroGradient: const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFF19191F), Color(0xFF252330)],
+      ),
+    );
+  }
 }
 
 class AppTheme {

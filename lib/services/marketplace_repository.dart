@@ -20,6 +20,19 @@ abstract interface class MarketplaceRepository {
     String applicationId,
     ApplicationStatus status,
   );
+  Future<Map<String, dynamic>> getCurrentUserDataForExport();
+  Future<void> deleteAccount();
+  // Saved Jobs
+  Future<List<SavedJob>> getSavedJobs();
+  Stream<List<SavedJob>> watchSavedJobs();
+  Future<void> saveJob(String jobId);
+  Future<void> unsaveJob(String jobId);
+  // Job Alerts
+  Future<List<JobAlert>> getJobAlerts();
+  Stream<List<JobAlert>> watchJobAlerts();
+  Future<void> createJobAlert(JobAlert alert);
+  Future<void> updateJobAlert(JobAlert alert);
+  Future<void> deleteJobAlert(String alertId);
 }
 
 class FirebaseMarketplaceRepository implements MarketplaceRepository {
@@ -138,6 +151,7 @@ class FirebaseMarketplaceRepository implements MarketplaceRepository {
       type: job.type,
       tags: job.tags,
       postedAt: job.postedAt,
+      matchScore: 0,
       description: job.description,
       experience: job.experience,
     );
@@ -236,6 +250,140 @@ class FirebaseMarketplaceRepository implements MarketplaceRepository {
     }
   }
 
+  @override
+  Future<Map<String, dynamic>> getCurrentUserDataForExport() async {
+    final authUser = _auth.currentUser;
+    if (authUser == null) throw StateError('A signed-in user is required.');
+    final uid = authUser.uid;
+    try {
+      final userReference = _firestore.collection('users').doc(uid);
+      final account = await userReference.get(
+        const GetOptions(source: Source.server),
+      );
+      final applications = await _firestore
+          .collection('applications')
+          .where('candidateId', isEqualTo: uid)
+          .get(const GetOptions(source: Source.server));
+      final savedJobs = await userReference
+          .collection('savedJobs')
+          .get(const GetOptions(source: Source.server));
+      final jobAlerts = await userReference
+          .collection('jobAlerts')
+          .get(const GetOptions(source: Source.server));
+
+      final profile = account.data() ?? const <String, dynamic>{};
+      final accountData = <String, dynamic>{
+        'uid': uid,
+        if (authUser.email != null) 'email': authUser.email,
+        if (authUser.displayName != null) 'name': authUser.displayName,
+        for (final key in _exportableAccountFields)
+          if (profile[key] != null) key: profile[key],
+      };
+
+      return {
+        'account': accountData,
+        'applications': _exportRows(
+          applications.docs,
+          _exportableApplicationFields,
+        ),
+        'savedJobs': _exportRows(savedJobs.docs, const ['jobId', 'savedAt']),
+        'jobAlerts': _exportRows(jobAlerts.docs, _exportableJobAlertFields),
+      };
+    } on FirebaseException catch (error) {
+      final message = switch (error.code) {
+        'unavailable' ||
+        'network-request-failed' =>
+          'Connect to the internet to export the latest account data.',
+        'permission-denied' =>
+          'Firebase denied access to data for the signed-in account.',
+        _ => error.message ?? error.code,
+      };
+      throw StateError('Could not load data for export: $message');
+    }
+  }
+
+  static const _exportableAccountFields = [
+    'name',
+    'email',
+    'accountType',
+    'role',
+    'homeCountry',
+    'phone',
+    'responsiblePerson',
+    'companyContactEmail',
+    'birthdate',
+    'governorate',
+    'governorateRegion',
+    'academicAchievement',
+    'workPreferences',
+    'workLocation',
+    'skills',
+    'careerCategory',
+    'universityMajor',
+    'yearsExperience',
+    'preferredCountry',
+    'remoteOk',
+    'cvFileName',
+    'cvStoragePath',
+    'cvMimeType',
+    'cvFileSize',
+    'profileCompletion',
+  ];
+
+  static const _exportableApplicationFields = [
+    'candidateId',
+    'candidateName',
+    'candidateEmail',
+    'companyId',
+    'companyName',
+    'jobId',
+    'jobTitle',
+    'jobLocation',
+    'salaryRange',
+    'jobType',
+    'status',
+    'source',
+    'createdAt',
+    'updatedAt',
+  ];
+
+  static const _exportableJobAlertFields = [
+    'userId',
+    'name',
+    'targetRoles',
+    'locations',
+    'minSalary',
+    'remoteOnly',
+    'skills',
+    'isActive',
+    'createdAt',
+    'lastTriggeredAt',
+  ];
+
+  static List<Map<String, dynamic>> _exportRows(
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> documents,
+    List<String> allowedFields,
+  ) =>
+      documents.map((document) {
+        final data = document.data();
+        return {
+          'id': document.id,
+          for (final field in allowedFields)
+            if (data.containsKey(field)) field: data[field],
+        };
+      }).toList();
+
+  @override
+  Future<void> deleteAccount() async {
+    try {
+      await _functions.httpsCallable('deleteAccount').call();
+    } on FirebaseFunctionsException catch (error) {
+      throw StateError(
+        _functionError(error, 'Could not delete your account.'),
+      );
+    }
+  }
+
   List<Application> _applicationsFromDocuments(
     List<QueryDocumentSnapshot<Map<String, dynamic>>> documents,
   ) {
@@ -251,6 +399,7 @@ class FirebaseMarketplaceRepository implements MarketplaceRepository {
         type: data['jobType'] as String? ?? '',
         tags: const [],
         postedAt: _dateTime(data['createdAt']),
+        matchScore: 0,
       );
       return Application(
         id: document.id,
@@ -282,6 +431,7 @@ class FirebaseMarketplaceRepository implements MarketplaceRepository {
       type: data['type'] as String? ?? '',
       tags: _stringList(data['tags']),
       postedAt: _dateTime(data['postedAt']),
+      matchScore: 0,
       description: data['description'] as String?,
       experience: data['experience'] as String?,
     );
@@ -314,6 +464,100 @@ class FirebaseMarketplaceRepository implements MarketplaceRepository {
         ApplicationStatus.rejected => 'rejected',
         ApplicationStatus.offer => 'offer',
       };
+
+  // Saved Jobs
+  @override
+  Future<List<SavedJob>> getSavedJobs() async {
+    final result = await _firestore
+        .collection('users')
+        .doc(_uid)
+        .collection('savedJobs')
+        .orderBy('savedAt', descending: true)
+        .get();
+    return result.docs.map((doc) => SavedJob.fromMap(doc.data())).toList();
+  }
+
+  @override
+  Stream<List<SavedJob>> watchSavedJobs() => _firestore
+      .collection('users')
+      .doc(_uid)
+      .collection('savedJobs')
+      .orderBy('savedAt', descending: true)
+      .snapshots()
+      .map((snapshot) =>
+          snapshot.docs.map((doc) => SavedJob.fromMap(doc.data())).toList());
+
+  @override
+  Future<void> saveJob(String jobId) async {
+    await _firestore
+        .collection('users')
+        .doc(_uid)
+        .collection('savedJobs')
+        .doc(jobId)
+        .set({'jobId': jobId, 'savedAt': FieldValue.serverTimestamp()});
+  }
+
+  @override
+  Future<void> unsaveJob(String jobId) async {
+    await _firestore
+        .collection('users')
+        .doc(_uid)
+        .collection('savedJobs')
+        .doc(jobId)
+        .delete();
+  }
+
+  // Job Alerts
+  @override
+  Future<List<JobAlert>> getJobAlerts() async {
+    final result = await _firestore
+        .collection('users')
+        .doc(_uid)
+        .collection('jobAlerts')
+        .orderBy('createdAt', descending: true)
+        .get();
+    return result.docs.map((doc) => JobAlert.fromDocument(doc)).toList();
+  }
+
+  @override
+  Stream<List<JobAlert>> watchJobAlerts() => _firestore
+      .collection('users')
+      .doc(_uid)
+      .collection('jobAlerts')
+      .orderBy('createdAt', descending: true)
+      .snapshots()
+      .map((snapshot) =>
+          snapshot.docs.map((doc) => JobAlert.fromDocument(doc)).toList());
+
+  @override
+  Future<void> createJobAlert(JobAlert alert) async {
+    await _firestore
+        .collection('users')
+        .doc(_uid)
+        .collection('jobAlerts')
+        .doc(alert.id)
+        .set(alert.toMap());
+  }
+
+  @override
+  Future<void> updateJobAlert(JobAlert alert) async {
+    await _firestore
+        .collection('users')
+        .doc(_uid)
+        .collection('jobAlerts')
+        .doc(alert.id)
+        .update(alert.toMap());
+  }
+
+  @override
+  Future<void> deleteJobAlert(String alertId) async {
+    await _firestore
+        .collection('users')
+        .doc(_uid)
+        .collection('jobAlerts')
+        .doc(alertId)
+        .delete();
+  }
 
   static String _functionError(
     FirebaseFunctionsException error,
@@ -375,4 +619,42 @@ class UnavailableMarketplaceRepository implements MarketplaceRepository {
     ApplicationStatus status,
   ) =>
       Future.error(_unavailable());
+
+  @override
+  Future<Map<String, dynamic>> getCurrentUserDataForExport() =>
+      Future.error(_unavailable());
+
+  @override
+  Future<void> deleteAccount() => Future.error(_unavailable());
+
+  // Saved Jobs
+  @override
+  Future<List<SavedJob>> getSavedJobs() => Future.error(_unavailable());
+
+  @override
+  Stream<List<SavedJob>> watchSavedJobs() =>
+      Stream<List<SavedJob>>.error(_unavailable());
+
+  @override
+  Future<void> saveJob(String jobId) => Future.error(_unavailable());
+
+  @override
+  Future<void> unsaveJob(String jobId) => Future.error(_unavailable());
+
+  // Job Alerts
+  @override
+  Future<List<JobAlert>> getJobAlerts() => Future.error(_unavailable());
+
+  @override
+  Stream<List<JobAlert>> watchJobAlerts() =>
+      Stream<List<JobAlert>>.error(_unavailable());
+
+  @override
+  Future<void> createJobAlert(JobAlert alert) => Future.error(_unavailable());
+
+  @override
+  Future<void> updateJobAlert(JobAlert alert) => Future.error(_unavailable());
+
+  @override
+  Future<void> deleteJobAlert(String alertId) => Future.error(_unavailable());
 }

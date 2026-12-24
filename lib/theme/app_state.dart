@@ -8,6 +8,7 @@ import '../models/models.dart';
 import '../services/account_repository.dart';
 import '../services/auth_repository.dart';
 import '../services/cv_storage_repository.dart';
+import '../services/data_export_service.dart';
 import '../services/marketplace_repository.dart';
 
 /// App-wide state shared via Provider.
@@ -18,10 +19,13 @@ class AppState extends ChangeNotifier {
   final CvStorageRepository _cvStorageRepository;
   StreamSubscription<AuthIdentity?>? _authSubscription;
   StreamSubscription<List<Job>>? _jobsSubscription;
+  StreamSubscription<List<SavedJob>>? _savedJobsSubscription;
+  StreamSubscription<List<JobAlert>>? _jobAlertsSubscription;
   Future<void>? _initializeFuture;
   int _jobWatchVersion = 0;
   bool _localeChanged = false;
   bool _themeModeChanged = false;
+  bool _exportingUserData = false;
 
   AppUser? currentUser;
   List<Job> jobs = [];
@@ -29,14 +33,20 @@ class AppState extends ChangeNotifier {
   List<Application> applications = [];
   List<Application> companyApplications = [];
   List<AppNotification> notifications = [];
+  List<SavedJob> savedJobs = [];
+  List<JobAlert> jobAlerts = [];
   bool authInitializing = true;
   bool jobsLoading = false;
   bool applicationsLoading = false;
   bool notificationsLoading = false;
+  bool savedJobsLoading = false;
+  bool jobAlertsLoading = false;
   String? authError;
   String? jobsError;
   String? applicationsError;
   String? notificationsError;
+  String? savedJobsError;
+  String? jobAlertsError;
   Locale locale = const Locale('ar');
   ThemeMode themeMode = ThemeMode.dark;
 
@@ -78,8 +88,14 @@ class AppState extends ChangeNotifier {
   Future<void> _handleAuthStateChanged(AuthIdentity? identity) async {
     final watchVersion = ++_jobWatchVersion;
     final jobsSubscription = _jobsSubscription;
+    final savedJobsSubscription = _savedJobsSubscription;
+    final jobAlertsSubscription = _jobAlertsSubscription;
     _jobsSubscription = null;
+    _savedJobsSubscription = null;
+    _jobAlertsSubscription = null;
     await jobsSubscription?.cancel();
+    await savedJobsSubscription?.cancel();
+    await jobAlertsSubscription?.cancel();
     if (watchVersion != _jobWatchVersion) return;
 
     if (identity == null) {
@@ -89,6 +105,8 @@ class AppState extends ChangeNotifier {
       applications = [];
       companyApplications = [];
       notifications = [];
+      savedJobs = [];
+      jobAlerts = [];
       notifyListeners();
       return;
     }
@@ -585,7 +603,97 @@ class AppState extends ChangeNotifier {
       await refreshJobs();
       await refreshApplications();
       await refreshNotifications();
+      await refreshSavedJobs();
+      await refreshJobAlerts();
     }
+  }
+
+  // Saved Jobs
+  Future<void> refreshSavedJobs() async {
+    savedJobsLoading = true;
+    savedJobsError = null;
+    notifyListeners();
+    try {
+      savedJobs = await _marketplaceRepository.getSavedJobs();
+      await _watchSavedJobs();
+    } catch (error) {
+      savedJobsError = _errorMessage(error);
+    } finally {
+      savedJobsLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _watchSavedJobs() async {
+    _savedJobsSubscription = _marketplaceRepository.watchSavedJobs().listen(
+      (saved) {
+        savedJobs = saved;
+        notifyListeners();
+      },
+      onError: (Object error) {
+        savedJobsError = _errorMessage(error);
+        notifyListeners();
+      },
+    );
+  }
+
+  Future<void> toggleSaveJob(String jobId) async {
+    final isSaved = savedJobs.any((s) => s.jobId == jobId);
+    if (isSaved) {
+      await _marketplaceRepository.unsaveJob(jobId);
+      savedJobs.removeWhere((s) => s.jobId == jobId);
+    } else {
+      await _marketplaceRepository.saveJob(jobId);
+      savedJobs.insert(0, SavedJob(jobId: jobId, savedAt: DateTime.now()));
+    }
+    notifyListeners();
+  }
+
+  bool isJobSaved(String jobId) => savedJobs.any((s) => s.jobId == jobId);
+
+  // Job Alerts
+  Future<void> refreshJobAlerts() async {
+    jobAlertsLoading = true;
+    jobAlertsError = null;
+    notifyListeners();
+    try {
+      jobAlerts = await _marketplaceRepository.getJobAlerts();
+      await _watchJobAlerts();
+    } catch (error) {
+      jobAlertsError = _errorMessage(error);
+    } finally {
+      jobAlertsLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _watchJobAlerts() async {
+    _jobAlertsSubscription = _marketplaceRepository.watchJobAlerts().listen(
+      (alerts) {
+        jobAlerts = alerts;
+        notifyListeners();
+      },
+      onError: (Object error) {
+        jobAlertsError = _errorMessage(error);
+        notifyListeners();
+      },
+    );
+  }
+
+  Future<void> createJobAlert(JobAlert alert) async {
+    await _marketplaceRepository.createJobAlert(alert);
+    await refreshJobAlerts();
+  }
+
+  Future<void> updateJobAlert(JobAlert alert) async {
+    await _marketplaceRepository.updateJobAlert(alert);
+    await refreshJobAlerts();
+  }
+
+  Future<void> deleteJobAlert(String alertId) async {
+    await _marketplaceRepository.deleteJobAlert(alertId);
+    jobAlerts.removeWhere((a) => a.id == alertId);
+    notifyListeners();
   }
 
   Future<void> refreshJobs() async {
@@ -704,6 +812,7 @@ class AppState extends ChangeNotifier {
         type: type,
         tags: skills,
         postedAt: DateTime.now(),
+        matchScore: 0,
         description: description,
         experience: experience,
       ),
@@ -742,6 +851,35 @@ class AppState extends ChangeNotifier {
     await refreshCompanyApplications();
   }
 
+  Future<DataExportResult> exportUserData() async {
+    if (_exportingUserData) {
+      throw StateError('A data export is already in progress.');
+    }
+    _exportingUserData = true;
+    notifyListeners();
+    try {
+      final userData =
+          await _marketplaceRepository.getCurrentUserDataForExport();
+      return await DataExportService(
+        cvStorageRepository: _cvStorageRepository,
+      ).exportAndShare(
+        userData: userData,
+        settings: {
+          'languageCode': locale.languageCode,
+          'themeMode': themeMode.name,
+        },
+      );
+    } finally {
+      _exportingUserData = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> deleteAccount() async {
+    await _marketplaceRepository.deleteAccount();
+    await signOut();
+  }
+
   static String _errorMessage(Object error) {
     final text = error.toString();
     return text.startsWith('Bad state: ') ? text.substring(11) : text;
@@ -755,6 +893,8 @@ class AppState extends ChangeNotifier {
     applications = [];
     companyApplications = [];
     notifications = [];
+    savedJobs = [];
+    jobAlerts = [];
     notifyListeners();
   }
 
@@ -762,6 +902,8 @@ class AppState extends ChangeNotifier {
   void dispose() {
     _jobWatchVersion++;
     unawaited(_jobsSubscription?.cancel());
+    unawaited(_savedJobsSubscription?.cancel());
+    unawaited(_jobAlertsSubscription?.cancel());
     unawaited(_authSubscription?.cancel());
     super.dispose();
   }

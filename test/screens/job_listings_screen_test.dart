@@ -19,6 +19,7 @@ void main() {
           type: 'full-time',
           tags: const ['Flutter'],
           postedAt: DateTime(2026),
+          matchScore: 0,
           description: 'Build mobile applications',
           experience: 'Senior',
         ),

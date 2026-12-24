@@ -12,8 +12,10 @@ import 'job_details_screen.dart';
 import 'applications_screen.dart';
 import 'profile_screen.dart';
 import 'notifications_screen.dart';
+import 'saved_jobs_screen.dart';
+import 'job_alerts_screen.dart';
 
-/// Bottom-nav shell that hosts Home / Jobs / Applications / Profile.
+/// Bottom-nav shell that hosts Home / Jobs / Applications / Saved Jobs / Profile.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -28,6 +30,8 @@ class _HomeScreenState extends State<HomeScreen> {
     _HomeDashboard(onNavigateTo: (index) => setState(() => _navIndex = index)),
     const JobListingsScreen(embedded: true),
     const ApplicationsScreen(embedded: true),
+    const SavedJobsScreen(embedded: true),
+    const JobAlertsScreen(),
     const ProfileScreen(embedded: true),
   ];
 
@@ -75,6 +79,12 @@ class _HomeScreenState extends State<HomeScreen> {
               BottomNavigationBarItem(
                   icon: const Icon(Icons.send_outlined),
                   label: AppText.of(context, 'طلباتي', 'Applications')),
+              BottomNavigationBarItem(
+                  icon: const Icon(Icons.bookmark_outline),
+                  label: AppText.of(context, 'المحفوظات', 'Saved')),
+              BottomNavigationBarItem(
+                  icon: const Icon(Icons.notifications_active_outlined),
+                  label: AppText.of(context, 'تنبيهات', 'Alerts')),
               BottomNavigationBarItem(
                   icon: const Icon(Icons.person_outline),
                   label: AppText.of(context, 'حسابي', 'Profile')),
